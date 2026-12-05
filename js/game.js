@@ -1,7 +1,7 @@
 // ===============================================
 // Coruja Espacial - GameDev Web
-// Aula 3: Imagens e elementos gráficos
-// Entrega: cenário com personagem usando drawImage()
+// Aula 4: Game Loop e animação
+// Entrega: objetos em movimento com requestAnimationFrame()
 // ===============================================
 
 const tela = document.getElementById("tela");
@@ -9,42 +9,85 @@ const ctx = tela.getContext("2d");
 const LARGURA = tela.width;
 const ALTURA = tela.height;
 
-// Cria um objeto Image e define o caminho do arquivo
 const fundo = new Image();
 fundo.src = "assets/img/fundo.png";
-
 const nave = new Image();
 nave.src = "assets/img/nave.png";
+const imgAsteroide = new Image();
+imgAsteroide.src = "assets/img/asteroide.png"; // spritesheet: usamos só o 1º quadro (48x48)
 
-// Só podemos desenhar depois que TODAS as imagens terminarem de carregar
-let carregadas = 0;
-function aoCarregar() {
-  carregadas++;
-  if (carregadas === 2) desenharCena();
+// ---- Estado do mundo ----
+let fundoY = 0; // posição vertical do fundo (rolagem)
+
+const estrelas = [];
+for (let i = 0; i < 60; i++) {
+  estrelas.push({
+    x: Math.random() * LARGURA,
+    y: Math.random() * ALTURA,
+    vel: 40 + Math.random() * 120, // pixels por segundo
+  });
 }
-fundo.onload = aoCarregar;
-nave.onload = aoCarregar;
 
-function desenharCena() {
-  // drawImage(imagem, x, y, largura, altura) -> fundo esticado no canvas inteiro
-  ctx.drawImage(fundo, 0, 0, LARGURA, ALTURA);
+const asteroides = [];
+for (let i = 0; i < 5; i++) {
+  asteroides.push({
+    x: Math.random() * (LARGURA - 48),
+    y: Math.random() * -ALTURA,
+    vel: 80 + Math.random() * 120,
+  });
+}
 
-  // Personagem principal, no tamanho original (64x64), centralizado embaixo
-  const naveX = LARGURA / 2 - nave.width / 2;
-  const naveY = ALTURA - nave.height - 20;
-  ctx.drawImage(nave, naveX, naveY);
+const jogador = { x: LARGURA / 2 - 32, y: ALTURA - 90, flutua: 0 };
 
-  // A mesma imagem com ESCALA diferente: corujas "ao longe" (menores)
-  ctx.globalAlpha = 0.6;
-  ctx.drawImage(nave, 120, 140, 32, 32);   // metade do tamanho
-  ctx.drawImage(nave, 640, 180, 40, 40);
-  ctx.globalAlpha = 1;
+// ---- ATUALIZAR: muda as posições (lógica) ----
+function atualizar(dt) {
+  fundoY = (fundoY + 30 * dt) % ALTURA;
 
-  // Versão ampliada (escala 1.5x) como "logo" no topo
-  ctx.drawImage(nave, LARGURA - 110, 10, 96, 96);
+  for (const e of estrelas) {
+    e.y += e.vel * dt;
+    if (e.y > ALTURA) { e.y = 0; e.x = Math.random() * LARGURA; }
+  }
+
+  for (const a of asteroides) {
+    a.y += a.vel * dt;
+    if (a.y > ALTURA) { // saiu da tela: volta para o topo
+      a.y = -48;
+      a.x = Math.random() * (LARGURA - 48);
+    }
+  }
+
+  // a nave "flutua" para cima e para baixo
+  jogador.flutua += dt * 3;
+}
+
+// ---- RENDERIZAR: desenha o estado atual ----
+function desenhar() {
+  ctx.clearRect(0, 0, LARGURA, ALTURA);
+
+  // duas cópias do fundo, uma em cima da outra = rolagem infinita
+  ctx.drawImage(fundo, 0, fundoY, LARGURA, ALTURA);
+  ctx.drawImage(fundo, 0, fundoY - ALTURA, LARGURA, ALTURA);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = "18px 'Trebuchet MS', Arial";
-  ctx.textAlign = "left";
-  ctx.fillText("Coruja Espacial - cenário com personagem", 16, 30);
+  for (const e of estrelas) ctx.fillRect(e.x, e.y, 2, 2);
+
+  for (const a of asteroides) {
+    ctx.drawImage(imgAsteroide, 0, 0, 48, 48, a.x, a.y, 48, 48);
+  }
+
+  ctx.drawImage(nave, jogador.x, jogador.y + Math.sin(jogador.flutua) * 6);
 }
+
+// ---- GAME LOOP ----
+let ultimoTempo = performance.now();
+function loop(agora) {
+  // dt = tempo entre um quadro e outro, em segundos.
+  // Usar dt deixa a velocidade igual em monitores de 60Hz, 120Hz, etc.
+  const dt = Math.min((agora - ultimoTempo) / 1000, 0.05);
+  ultimoTempo = agora;
+
+  atualizar(dt);
+  desenhar();
+  requestAnimationFrame(loop); // pede o próximo quadro ao navegador
+}
+requestAnimationFrame(loop);

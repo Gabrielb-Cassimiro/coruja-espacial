@@ -1,6 +1,6 @@
-# Coruja Espacial - Aula 3: Imagens e elementos gráficos
+# Coruja Espacial - Aula 4: Game Loop e animação
 
-**Entrega:** Cenário com personagem
+**Entrega:** Objetos em movimento
 **Aluno:** Gabriel Borges dos Santos Cassimiro (ADS - UNISUAM)
 **Curso de extensão:** GameDev Web - Desenvolvimento de Jogos 2D com HTML5, CSS3 e JavaScript
 
