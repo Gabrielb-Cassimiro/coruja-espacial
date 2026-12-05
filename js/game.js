@@ -1,7 +1,7 @@
 // ===============================================
 // Coruja Espacial - GameDev Web
-// Aula 7: Mecânicas de jogo, trilha sonora e áudio
-// Entrega: sistema de ataque (disparos em array + sons + música)
+// Aula 8: Colisões
+// Entrega: combate funcional (hitboxes, colisão tiro x asteroide, remoção e explosão)
 // ===============================================
 
 const tela = document.getElementById("tela");
@@ -13,11 +13,14 @@ const fundo = new Image();
 fundo.src = "assets/img/fundo.png";
 const nave = new Image();
 nave.src = "assets/img/nave-sprite.png"; // 4 quadros de 64x64 lado a lado (chama do motor)
+const imgExplosao = new Image();
+imgExplosao.src = "assets/img/explosao.png"; // 6 quadros de 64x64
 const imgAsteroide = new Image();
 imgAsteroide.src = "assets/img/asteroide.png"; // 4 quadros de 48x48 (asteroide girando)
 
 // ---- ÁUDIO ----
 const somTiro = new Audio("assets/audio/tiro.wav");
+const somExplosao = new Audio("assets/audio/explosao.wav");
 const musica = new Audio("assets/audio/musica.wav");
 musica.loop = true;   // repete a trilha sem parar
 musica.volume = 0.35;
@@ -38,19 +41,32 @@ function tocarTiro() {
   s.play().catch(() => {});
 }
 
+function tocarExplosao() {
+  const s = somExplosao.cloneNode();
+  s.volume = 0.5;
+  s.play().catch(() => {});
+}
+
 let fundoY = 0;
+let pontos = 0;
 const estrelas = Array.from({ length: 60 }, () => ({
   x: Math.random() * LARGURA,
   y: Math.random() * ALTURA,
   vel: 40 + Math.random() * 120,
 }));
-const asteroides = Array.from({ length: 5 }, () => ({
-  x: Math.random() * (LARGURA - 48),
-  y: Math.random() * -ALTURA,
-  vel: 80 + Math.random() * 120,
-  frame: Math.floor(Math.random() * 4), // cada asteroide começa num quadro diferente
-  tempoFrame: 0,
-}));
+function novoAsteroide() {
+  return {
+    x: Math.random() * (LARGURA - 48),
+    y: -48 - Math.random() * ALTURA,
+    largura: 48,
+    altura: 48,
+    vel: 80 + Math.random() * 120,
+    frame: Math.floor(Math.random() * 4),
+    tempoFrame: 0,
+  };
+}
+let asteroides = Array.from({ length: 5 }, novoAsteroide);
+let explosoes = [];
 
 const jogador = {
   x: LARGURA / 2 - 32,
@@ -81,6 +97,53 @@ function atirar() {
   });
   jogador.recargaTiro = INTERVALO_TIRO;
   tocarTiro();
+}
+
+// ---- COLISÃO ----
+// HITBOX: retângulo usado para testar colisão. Reduzimos uma margem para
+// a colisão ficar "justa" (a imagem tem cantos transparentes).
+function hitbox(obj, margem) {
+  return {
+    x: obj.x + margem,
+    y: obj.y + margem,
+    largura: obj.largura - margem * 2,
+    altura: obj.altura - margem * 2,
+  };
+}
+
+// AABB: dois retângulos colidem se se sobrepõem nos eixos X e Y
+function colidiu(a, b) {
+  return (
+    a.x < b.x + b.largura &&
+    a.x + a.largura > b.x &&
+    a.y < b.y + b.altura &&
+    a.y + a.altura > b.y
+  );
+}
+
+function verificarColisoes() {
+  for (const t of tiros) {
+    for (const a of asteroides) {
+      if (!t.removido && !a.removido && colidiu(t, hitbox(a, 6))) {
+        t.removido = true; // marca para remover
+        a.removido = true;
+        pontos += 10;
+        explosoes.push({ x: a.x - 8, y: a.y - 8, frame: 0, tempoFrame: 0 });
+        tocarExplosao();
+      }
+    }
+  }
+  // remoção de elementos: filtra os marcados
+  tiros = tiros.filter((t) => !t.removido);
+  const destruidos = asteroides.filter((a) => a.removido).length;
+  asteroides = asteroides.filter((a) => !a.removido);
+  // repõe os asteroides destruídos para o combate continuar
+  for (let i = 0; i < destruidos; i++) asteroides.push(novoAsteroide());
+}
+
+function atualizarExplosoes(dt) {
+  for (const ex of explosoes) animar(ex, dt, 0.06, 99);
+  explosoes = explosoes.filter((ex) => ex.frame < 6); // acabou a animação, remove
 }
 
 function atualizarTiros(dt) {
@@ -157,6 +220,8 @@ function atualizar(dt) {
   jogador.recargaTiro = Math.max(0, jogador.recargaTiro - dt);
   if (teclas["Space"]) atirar();
   atualizarTiros(dt);
+  verificarColisoes();
+  atualizarExplosoes(dt);
 }
 
 function desenhar() {
@@ -170,6 +235,10 @@ function desenhar() {
   for (const a of asteroides) {
     ctx.drawImage(imgAsteroide, a.frame * 48, 0, 48, 48, a.x, a.y, 48, 48);
   }
+  for (const ex of explosoes) {
+    ctx.drawImage(imgExplosao, ex.frame * 64, 0, 64, 64, ex.x, ex.y, 64, 64);
+  }
+
   // tiros (laser amarelo com brilho)
   ctx.fillStyle = "#ffe14d";
   ctx.shadowColor = "#ffb300";
@@ -186,7 +255,8 @@ function desenhar() {
   ctx.fillStyle = "rgba(255,255,255,0.8)";
   ctx.font = "14px 'Trebuchet MS', Arial";
   ctx.fillText("Setas/WASD movem  •  Espaço atira", 12, 22);
-  ctx.fillText(`Tiros na tela: ${tiros.length}`, 12, 42);
+  ctx.font = "bold 18px 'Trebuchet MS', Arial";
+  ctx.fillText(`Pontos: ${pontos}`, 12, 46);
 }
 
 let ultimoTempo = performance.now();
