@@ -1,0 +1,53 @@
+/* Coruja Espacial - estilos da página */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: radial-gradient(circle at top, #1b1440, #07051a 70%);
+  color: #f3e9ff;
+  font-family: "Trebuchet MS", Arial, sans-serif;
+}
+
+header { text-align: center; }
+
+h1 {
+  font-size: 2.2rem;
+  letter-spacing: 2px;
+  color: #ff9a2e;
+  text-shadow: 0 0 12px rgba(255, 154, 46, 0.6);
+}
+
+.subtitulo { color: #b9a8e8; font-size: 0.95rem; }
+
+canvas {
+  display: block;
+  background: #0a0820;
+  border: 3px solid #ff9a2e;
+  border-radius: 8px;
+  box-shadow: 0 0 25px rgba(255, 154, 46, 0.35);
+  max-width: 100%;
+}
+
+.controles {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 0.9rem;
+  color: #cfc3f2;
+}
+
+kbd {
+  background: #2a2160;
+  border: 1px solid #5a4aa8;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-family: monospace;
+}
+
+footer { font-size: 0.8rem; color: #7d70a8; }
