@@ -1,6 +1,6 @@
-# Coruja Espacial - Aula 1: GameDev e preparação do ambiente
+# Coruja Espacial - Aula 2: Fundamentos do Canvas
 
-**Entrega:** Primeira página do projeto
+**Entrega:** Primeiro cenário
 **Aluno:** Gabriel Borges dos Santos Cassimiro (ADS - UNISUAM)
 **Curso de extensão:** GameDev Web - Desenvolvimento de Jogos 2D com HTML5, CSS3 e JavaScript
 
