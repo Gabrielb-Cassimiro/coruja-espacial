@@ -1,6 +1,6 @@
-# Coruja Espacial - Aula 9: Inimigos e dificuldade
+# Coruja Espacial - Aula 10: Interface e regras
 
-**Entrega:** Sistema de desafios
+**Entrega:** Ciclo completo do jogo
 **Aluno:** Gabriel Borges dos Santos Cassimiro (ADS - UNISUAM)
 **Curso de extensão:** GameDev Web - Desenvolvimento de Jogos 2D com HTML5, CSS3 e JavaScript
 

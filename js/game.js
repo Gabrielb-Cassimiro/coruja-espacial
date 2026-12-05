@@ -1,8 +1,7 @@
 // ===============================================
 // Coruja Espacial - GameDev Web
-// Aula 9: Inimigos e dificuldade
-// Entrega: sistema de desafios (geração de inimigos, velocidade,
-// comportamento e dificuldade crescente)
+// Aula 10: Interface e regras
+// Pontuação, vidas, HUD, tela de início, pausa e Game Over
 // ===============================================
 
 const tela = document.getElementById("tela");
@@ -23,6 +22,7 @@ const imagens = {
   asteroide: carregarImagem("assets/img/asteroide.png"),
   alien: carregarImagem("assets/img/alien.png"),
   explosao: carregarImagem("assets/img/explosao.png"),
+  vida: carregarImagem("assets/img/vida.png"),
 };
 
 // ---------- Áudio ----------
@@ -42,12 +42,15 @@ function tocar(som) {
   s.play().catch(() => {});
 }
 
-// ---------- Progresso ----------
+// ---------- Estados do jogo ----------
+const ESTADO = { INICIO: "inicio", JOGANDO: "jogando", PAUSADO: "pausado", FIM: "fim" };
+let estado = ESTADO.INICIO;
+
 let pontos = 0;
-let danos = 0;       // quantas vezes a coruja foi atingida (vidas entram na aula 10)
+let recorde = Number(localStorage.getItem("coruja-recorde") || 0);
+let vidas = 3;
 let nivel = 1;
 let tempoDeJogo = 0;
-let musicaIniciada = false;
 
 // ---------- Fundo com rolagem (parallax) ----------
 let fundoY = 0;
@@ -84,15 +87,49 @@ document.addEventListener("keydown", (e) => {
   teclas[e.code] = true;
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
 
-  if (!musicaIniciada) {
-    sons.musica.play().catch(() => {});
-    musicaIniciada = true;
-  }
+  if (e.code === "Enter" && (estado === ESTADO.INICIO || estado === ESTADO.FIM)) iniciarJogo();
+  if (e.code === "KeyP" || e.code === "Escape") alternarPausa();
 });
 
 document.addEventListener("keyup", (e) => {
   teclas[e.code] = false;
 });
+
+function alternarPausa() {
+  if (estado === ESTADO.JOGANDO) {
+    estado = ESTADO.PAUSADO;
+    sons.musica.pause();
+  } else if (estado === ESTADO.PAUSADO) {
+    estado = ESTADO.JOGANDO;
+    sons.musica.play().catch(() => {});
+  }
+}
+
+function iniciarJogo() {
+  pontos = 0;
+  vidas = 3;
+  nivel = 1;
+  tempoDeJogo = 0;
+  tiros = [];
+  inimigos = [];
+  explosoes = [];
+  tempoSpawn = 0;
+  jogador.x = LARGURA / 2 - jogador.largura / 2;
+  jogador.y = ALTURA - 90;
+  jogador.invencivel = 0;
+  estado = ESTADO.JOGANDO;
+  sons.musica.currentTime = 0;
+  sons.musica.play().catch(() => {});
+}
+
+function fimDeJogo() {
+  estado = ESTADO.FIM;
+  sons.musica.pause();
+  if (pontos > recorde) {
+    recorde = pontos;
+    localStorage.setItem("coruja-recorde", String(recorde));
+  }
+}
 
 // ---------- Colisão (AABB com hitbox reduzida) ----------
 function hitbox(obj, margem = 0) {
@@ -153,6 +190,8 @@ function atualizar(dt) {
       e.x = Math.random() * LARGURA;
     }
   }
+
+  if (estado !== ESTADO.JOGANDO) return;
 
   tempoDeJogo += dt;
   nivel = 1 + Math.floor(tempoDeJogo / 20); // sobe de nível a cada 20s
@@ -231,8 +270,9 @@ function atualizar(dt) {
       ini.removido = true;
       criarExplosao(ini.x, ini.y);
       tocar(sons.dano);
-      danos += 1;
+      vidas -= 1;
       jogador.invencivel = 1.5;
+      if (vidas <= 0) fimDeJogo();
     }
   }
 
@@ -290,25 +330,62 @@ function desenharEntidades() {
 function desenharHUD() {
   ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
   ctx.fillRect(0, 0, LARGURA, 36);
+
   ctx.font = "bold 18px 'Trebuchet MS', Arial";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
   ctx.fillStyle = "#ffffff";
   ctx.fillText(`Pontos: ${pontos}`, 12, 18);
+
   ctx.textAlign = "center";
   ctx.fillStyle = "#ff9a2e";
-  ctx.fillText(`Nível ${nivel}  •  inimigos na tela: ${inimigos.length}`, LARGURA / 2, 18);
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#ff6b8a";
-  ctx.fillText(`Danos: ${danos}`, LARGURA - 12, 18);
+  ctx.fillText(`Nível ${nivel}`, LARGURA / 2, 18);
+
+  for (let i = 0; i < vidas; i++) {
+    ctx.drawImage(imagens.vida, LARGURA - 30 - i * 26, 8, 20, 20);
+  }
+}
+
+function textoCentral(titulo, linhas) {
+  ctx.fillStyle = "rgba(5, 3, 20, 0.7)";
+  ctx.fillRect(0, 0, LARGURA, ALTURA);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ff9a2e";
+  ctx.font = "bold 46px 'Trebuchet MS', Arial";
+  ctx.fillText(titulo, LARGURA / 2, ALTURA / 2 - 60);
+  ctx.fillStyle = "#f3e9ff";
+  ctx.font = "20px 'Trebuchet MS', Arial";
+  linhas.forEach((l, i) => ctx.fillText(l, LARGURA / 2, ALTURA / 2 + i * 32));
 }
 
 function desenhar() {
   ctx.clearRect(0, 0, LARGURA, ALTURA);
   desenharFundo();
+
+  if (estado === ESTADO.INICIO) {
+    textoCentral("CORUJA ESPACIAL", [
+      "Proteja a galáxia dos asteroides!",
+      "Setas/WASD movem  •  Espaço atira  •  P pausa",
+      "Pressione ENTER para começar",
+      `Recorde: ${recorde}`,
+    ]);
+    return;
+  }
+
   desenharEntidades();
   desenharJogador();
   desenharHUD();
+
+  if (estado === ESTADO.PAUSADO) {
+    textoCentral("PAUSADO", ["Pressione P para continuar"]);
+  } else if (estado === ESTADO.FIM) {
+    textoCentral("GAME OVER", [
+      `Pontuação: ${pontos}`,
+      pontos >= recorde && pontos > 0 ? "Novo recorde!" : `Recorde: ${recorde}`,
+      "Pressione ENTER para jogar de novo",
+    ]);
+  }
 }
 
 // ---------- Game loop ----------
