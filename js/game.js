@@ -1,7 +1,8 @@
 // ===============================================
 // Coruja Espacial - GameDev Web
-// Aula 8: Colisões
-// Entrega: combate funcional (hitboxes, colisão tiro x asteroide, remoção e explosão)
+// Aula 9: Inimigos e dificuldade
+// Entrega: sistema de desafios (geração de inimigos, velocidade,
+// comportamento e dificuldade crescente)
 // ===============================================
 
 const tela = document.getElementById("tela");
@@ -9,100 +10,92 @@ const ctx = tela.getContext("2d");
 const LARGURA = tela.width;
 const ALTURA = tela.height;
 
-const fundo = new Image();
-fundo.src = "assets/img/fundo.png";
-const nave = new Image();
-nave.src = "assets/img/nave-sprite.png"; // 4 quadros de 64x64 lado a lado (chama do motor)
-const imgExplosao = new Image();
-imgExplosao.src = "assets/img/explosao.png"; // 6 quadros de 64x64
-const imgAsteroide = new Image();
-imgAsteroide.src = "assets/img/asteroide.png"; // 4 quadros de 48x48 (asteroide girando)
+// ---------- Carregamento de imagens ----------
+function carregarImagem(caminho) {
+  const img = new Image();
+  img.src = caminho;
+  return img;
+}
 
-// ---- ÁUDIO ----
-const somTiro = new Audio("assets/audio/tiro.wav");
-const somExplosao = new Audio("assets/audio/explosao.wav");
-const musica = new Audio("assets/audio/musica.wav");
-musica.loop = true;   // repete a trilha sem parar
-musica.volume = 0.35;
+const imagens = {
+  fundo: carregarImagem("assets/img/fundo.png"),
+  nave: carregarImagem("assets/img/nave-sprite.png"),
+  asteroide: carregarImagem("assets/img/asteroide.png"),
+  alien: carregarImagem("assets/img/alien.png"),
+  explosao: carregarImagem("assets/img/explosao.png"),
+};
+
+// ---------- Áudio ----------
+const sons = {
+  tiro: new Audio("assets/audio/tiro.wav"),
+  explosao: new Audio("assets/audio/explosao.wav"),
+  dano: new Audio("assets/audio/dano.wav"),
+  musica: new Audio("assets/audio/musica.wav"),
+};
+sons.musica.loop = true;
+sons.musica.volume = 0.35;
+
+function tocar(som) {
+  // clona para permitir vários tiros/explosões ao mesmo tempo
+  const s = som.cloneNode();
+  s.volume = 0.5;
+  s.play().catch(() => {});
+}
+
+// ---------- Progresso ----------
+let pontos = 0;
+let danos = 0;       // quantas vezes a coruja foi atingida (vidas entram na aula 10)
+let nivel = 1;
+let tempoDeJogo = 0;
 let musicaIniciada = false;
 
-// Navegadores bloqueiam som automático: a música só pode começar
-// depois de uma interação do usuário (primeira tecla pressionada).
-function iniciarMusica() {
-  if (!musicaIniciada) {
-    musica.play().catch(() => {});
-    musicaIniciada = true;
-  }
-}
-
-function tocarTiro() {
-  const s = somTiro.cloneNode(); // clone = vários tiros podem soar juntos
-  s.volume = 0.5;
-  s.play().catch(() => {});
-}
-
-function tocarExplosao() {
-  const s = somExplosao.cloneNode();
-  s.volume = 0.5;
-  s.play().catch(() => {});
-}
-
+// ---------- Fundo com rolagem (parallax) ----------
 let fundoY = 0;
-let pontos = 0;
 const estrelas = Array.from({ length: 60 }, () => ({
   x: Math.random() * LARGURA,
   y: Math.random() * ALTURA,
   vel: 40 + Math.random() * 120,
+  tam: Math.random() < 0.8 ? 1 : 2,
 }));
-function novoAsteroide() {
-  return {
-    x: Math.random() * (LARGURA - 48),
-    y: -48 - Math.random() * ALTURA,
-    largura: 48,
-    altura: 48,
-    vel: 80 + Math.random() * 120,
-    frame: Math.floor(Math.random() * 4),
-    tempoFrame: 0,
-  };
-}
-let asteroides = Array.from({ length: 5 }, novoAsteroide);
-let explosoes = [];
 
+// ---------- Jogador ----------
 const jogador = {
   x: LARGURA / 2 - 32,
   y: ALTURA - 90,
   largura: 64,
   altura: 64,
-  velocidade: 320, // pixels por segundo
-  // ---- animação por spritesheet ----
-  frame: 0,          // quadro atual (0 a 3)
-  totalFrames: 4,
-  tempoFrame: 0,     // tempo acumulado no quadro atual
-  duracaoFrame: 0.08, // troca de quadro a cada 80ms
-  recargaTiro: 0      // tempo que falta para poder atirar de novo
+  velocidade: 320,
+  frame: 0,
+  tempoFrame: 0,
+  invencivel: 0, // segundos de invencibilidade depois de levar dano
+  recargaTiro: 0,
 };
 
-// ---- ENTIDADES: todos os tiros ativos ficam num ARRAY ----
+// ---------- Entidades (arrays) ----------
 let tiros = [];
-const INTERVALO_TIRO = 0.22; // segundos entre um tiro e outro
+let inimigos = [];
+let explosoes = [];
+let tempoSpawn = 0;
 
-function atirar() {
-  if (jogador.recargaTiro > 0) return; // ainda recarregando
-  tiros.push({
-    x: jogador.x + jogador.largura / 2 - 3, // sai do centro da nave
-    y: jogador.y,
-    largura: 6,
-    altura: 16,
-    vel: 520,
-  });
-  jogador.recargaTiro = INTERVALO_TIRO;
-  tocarTiro();
-}
+// ---------- Controles ----------
+const teclas = {};
 
-// ---- COLISÃO ----
-// HITBOX: retângulo usado para testar colisão. Reduzimos uma margem para
-// a colisão ficar "justa" (a imagem tem cantos transparentes).
-function hitbox(obj, margem) {
+document.addEventListener("keydown", (e) => {
+  teclas[e.code] = true;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
+
+  if (!musicaIniciada) {
+    sons.musica.play().catch(() => {});
+    musicaIniciada = true;
+  }
+});
+
+document.addEventListener("keyup", (e) => {
+  teclas[e.code] = false;
+});
+
+// ---------- Colisão (AABB com hitbox reduzida) ----------
+function hitbox(obj, margem = 0) {
   return {
     x: obj.x + margem,
     y: obj.y + margem,
@@ -111,160 +104,222 @@ function hitbox(obj, margem) {
   };
 }
 
-// AABB: dois retângulos colidem se se sobrepõem nos eixos X e Y
 function colidiu(a, b) {
-  return (
-    a.x < b.x + b.largura &&
-    a.x + a.largura > b.x &&
-    a.y < b.y + b.altura &&
-    a.y + a.altura > b.y
-  );
+  return a.x < b.x + b.largura && a.x + a.largura > b.x && a.y < b.y + b.altura && a.y + a.altura > b.y;
 }
 
-function verificarColisoes() {
-  for (const t of tiros) {
-    for (const a of asteroides) {
-      if (!t.removido && !a.removido && colidiu(t, hitbox(a, 6))) {
-        t.removido = true; // marca para remover
-        a.removido = true;
-        pontos += 10;
-        explosoes.push({ x: a.x - 8, y: a.y - 8, frame: 0, tempoFrame: 0 });
-        tocarExplosao();
-      }
+// ---------- Criação de entidades ----------
+function atirar() {
+  if (jogador.recargaTiro > 0) return;
+  tiros.push({ x: jogador.x + jogador.largura / 2 - 3, y: jogador.y, largura: 6, altura: 16, vel: 520 });
+  jogador.recargaTiro = 0.22;
+  tocar(sons.tiro);
+}
+
+function criarInimigo() {
+  // a partir do nível 3, aparecem aliens que andam em zigue-zague
+  const ehAlien = nivel >= 3 && Math.random() < 0.35;
+  const tamanho = 48;
+  inimigos.push({
+    tipo: ehAlien ? "alien" : "asteroide",
+    x: Math.random() * (LARGURA - tamanho),
+    y: -tamanho,
+    largura: tamanho,
+    altura: tamanho,
+    vel: 90 + nivel * 25 + Math.random() * 60,
+    vida: ehAlien ? 2 : 1,
+    pontos: ehAlien ? 25 : 10,
+    baseX: 0,
+    fase: Math.random() * Math.PI * 2,
+    frame: 0,
+    tempoFrame: 0,
+  });
+  inimigos[inimigos.length - 1].baseX = inimigos[inimigos.length - 1].x;
+}
+
+function criarExplosao(x, y) {
+  explosoes.push({ x: x - 8, y: y - 8, frame: 0, tempoFrame: 0 });
+  tocar(sons.explosao);
+}
+
+// ---------- Atualização ----------
+function atualizar(dt) {
+  // fundo e estrelas sempre se mexem (inclusive na tela inicial)
+  fundoY = (fundoY + 30 * dt) % ALTURA;
+  for (const e of estrelas) {
+    e.y += e.vel * dt;
+    if (e.y > ALTURA) {
+      e.y = 0;
+      e.x = Math.random() * LARGURA;
     }
   }
-  // remoção de elementos: filtra os marcados
-  tiros = tiros.filter((t) => !t.removido);
-  const destruidos = asteroides.filter((a) => a.removido).length;
-  asteroides = asteroides.filter((a) => !a.removido);
-  // repõe os asteroides destruídos para o combate continuar
-  for (let i = 0; i < destruidos; i++) asteroides.push(novoAsteroide());
-}
 
-function atualizarExplosoes(dt) {
-  for (const ex of explosoes) animar(ex, dt, 0.06, 99);
-  explosoes = explosoes.filter((ex) => ex.frame < 6); // acabou a animação, remove
-}
+  tempoDeJogo += dt;
+  nivel = 1 + Math.floor(tempoDeJogo / 20); // sobe de nível a cada 20s
 
-function atualizarTiros(dt) {
-  for (const t of tiros) t.y -= t.vel * dt; // sobem
-  // remove do array os tiros que saíram da tela (gerenciamento de entidades)
-  tiros = tiros.filter((t) => t.y + t.altura > 0);
-}
-
-// Avança o quadro de uma animação de acordo com o tempo (independe do FPS)
-function animar(obj, dt, duracao, total) {
-  obj.tempoFrame += dt;
-  if (obj.tempoFrame >= duracao) {
-    obj.frame = (obj.frame + 1) % total;
-    obj.tempoFrame = 0;
-  }
-}
-
-// ---- CONTROLES ----
-// Guardamos quais teclas estão pressionadas AGORA.
-// keydown marca true, keyup marca false. Assim o movimento é contínuo e suave,
-// e dá para apertar duas teclas ao mesmo tempo (diagonal).
-const teclas = {};
-
-document.addEventListener("keydown", (evento) => {
-  teclas[evento.code] = true;
-  iniciarMusica();
-  // impede a página de rolar com as setas / espaço
-  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(evento.code)) {
-    evento.preventDefault();
-  }
-});
-
-document.addEventListener("keyup", (evento) => {
-  teclas[evento.code] = false;
-});
-
-function moverJogador(dt) {
+  // movimento do jogador
   let dx = 0;
   let dy = 0;
   if (teclas["ArrowLeft"] || teclas["KeyA"]) dx -= 1;
   if (teclas["ArrowRight"] || teclas["KeyD"]) dx += 1;
   if (teclas["ArrowUp"] || teclas["KeyW"]) dy -= 1;
   if (teclas["ArrowDown"] || teclas["KeyS"]) dy += 1;
-
-  // na diagonal, normaliza para não andar mais rápido
   if (dx !== 0 && dy !== 0) {
     dx *= Math.SQRT1_2;
     dy *= Math.SQRT1_2;
   }
-
   jogador.x += dx * jogador.velocidade * dt;
   jogador.y += dy * jogador.velocidade * dt;
-
-  // LIMITES DA TELA: a nave não pode sair do canvas
-  // (e só pode subir até 1/3 da altura, para ter espaço de reação)
+  // limites da tela
   jogador.x = Math.max(0, Math.min(LARGURA - jogador.largura, jogador.x));
   jogador.y = Math.max(ALTURA / 3, Math.min(ALTURA - jogador.altura, jogador.y));
+
+  // animação do sprite do jogador
+  jogador.tempoFrame += dt;
+  if (jogador.tempoFrame > 0.08) {
+    jogador.frame = (jogador.frame + 1) % 4;
+    jogador.tempoFrame = 0;
+  }
+  jogador.recargaTiro = Math.max(0, jogador.recargaTiro - dt);
+  jogador.invencivel = Math.max(0, jogador.invencivel - dt);
+
+  if (teclas["Space"]) atirar();
+
+  // tiros
+  for (const t of tiros) t.y -= t.vel * dt;
+  tiros = tiros.filter((t) => t.y + t.altura > 0);
+
+  // geração de inimigos: fica mais rápida a cada nível
+  tempoSpawn -= dt;
+  if (tempoSpawn <= 0) {
+    criarInimigo();
+    tempoSpawn = Math.max(0.25, 1.1 - nivel * 0.12);
+  }
+
+  // inimigos
+  for (const ini of inimigos) {
+    ini.y += ini.vel * dt;
+    if (ini.tipo === "alien") {
+      ini.fase += dt * 3;
+      ini.x = Math.max(0, Math.min(LARGURA - ini.largura, ini.baseX + Math.sin(ini.fase) * 80));
+    }
+    ini.tempoFrame += dt;
+    if (ini.tempoFrame > 0.12) {
+      ini.frame = (ini.frame + 1) % (ini.tipo === "alien" ? 2 : 4);
+      ini.tempoFrame = 0;
+    }
+  }
+
+  // colisão tiro x inimigo
+  for (const t of tiros) {
+    for (const ini of inimigos) {
+      if (!t.removido && !ini.removido && colidiu(t, hitbox(ini, 6))) {
+        t.removido = true;
+        ini.vida -= 1;
+        if (ini.vida <= 0) {
+          ini.removido = true;
+          pontos += ini.pontos;
+          criarExplosao(ini.x, ini.y);
+        }
+      }
+    }
+  }
+
+  // colisão inimigo x jogador
+  for (const ini of inimigos) {
+    if (!ini.removido && jogador.invencivel === 0 && colidiu(hitbox(jogador, 12), hitbox(ini, 6))) {
+      ini.removido = true;
+      criarExplosao(ini.x, ini.y);
+      tocar(sons.dano);
+      danos += 1;
+      jogador.invencivel = 1.5;
+    }
+  }
+
+  // inimigo que passou do fundo da tela tira pontos
+  for (const ini of inimigos) {
+    if (ini.y > ALTURA) {
+      ini.removido = true;
+      pontos = Math.max(0, pontos - 5);
+    }
+  }
+
+  tiros = tiros.filter((t) => !t.removido);
+  inimigos = inimigos.filter((i) => !i.removido);
+
+  // explosões
+  for (const ex of explosoes) {
+    ex.tempoFrame += dt;
+    if (ex.tempoFrame > 0.06) {
+      ex.frame += 1;
+      ex.tempoFrame = 0;
+    }
+  }
+  explosoes = explosoes.filter((ex) => ex.frame < 6);
 }
 
-function atualizar(dt) {
-  fundoY = (fundoY + 30 * dt) % ALTURA;
-  for (const e of estrelas) {
-    e.y += e.vel * dt;
-    if (e.y > ALTURA) { e.y = 0; e.x = Math.random() * LARGURA; }
-  }
-  for (const a of asteroides) {
-    a.y += a.vel * dt;
-    if (a.y > ALTURA) { a.y = -48; a.x = Math.random() * (LARGURA - 48); }
-    animar(a, dt, 0.12, 4);
-  }
-  moverJogador(dt);
-  animar(jogador, dt, jogador.duracaoFrame, jogador.totalFrames);
+// ---------- Desenho ----------
+function desenharFundo() {
+  // a mesma imagem desenhada duas vezes dá a ilusão de rolagem infinita
+  ctx.drawImage(imagens.fundo, 0, fundoY, LARGURA, ALTURA);
+  ctx.drawImage(imagens.fundo, 0, fundoY - ALTURA, LARGURA, ALTURA);
+  ctx.fillStyle = "#ffffff";
+  for (const e of estrelas) ctx.fillRect(e.x, e.y, e.tam, e.tam);
+}
 
-  jogador.recargaTiro = Math.max(0, jogador.recargaTiro - dt);
-  if (teclas["Space"]) atirar();
-  atualizarTiros(dt);
-  verificarColisoes();
-  atualizarExplosoes(dt);
+function desenharJogador() {
+  // pisca enquanto está invencível
+  if (jogador.invencivel > 0 && Math.floor(jogador.invencivel * 10) % 2 === 0) return;
+  ctx.drawImage(imagens.nave, jogador.frame * 64, 0, 64, 64, jogador.x, jogador.y, jogador.largura, jogador.altura);
+}
+
+function desenharEntidades() {
+  ctx.fillStyle = "#ffe14d";
+  for (const t of tiros) {
+    ctx.fillRect(t.x, t.y, t.largura, t.altura);
+  }
+  for (const ini of inimigos) {
+    const img = ini.tipo === "alien" ? imagens.alien : imagens.asteroide;
+    ctx.drawImage(img, ini.frame * 48, 0, 48, 48, ini.x, ini.y, ini.largura, ini.altura);
+  }
+  for (const ex of explosoes) {
+    ctx.drawImage(imagens.explosao, ex.frame * 64, 0, 64, 64, ex.x, ex.y, 64, 64);
+  }
+}
+
+function desenharHUD() {
+  ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+  ctx.fillRect(0, 0, LARGURA, 36);
+  ctx.font = "bold 18px 'Trebuchet MS', Arial";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(`Pontos: ${pontos}`, 12, 18);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ff9a2e";
+  ctx.fillText(`Nível ${nivel}  •  inimigos na tela: ${inimigos.length}`, LARGURA / 2, 18);
+  ctx.textAlign = "right";
+  ctx.fillStyle = "#ff6b8a";
+  ctx.fillText(`Danos: ${danos}`, LARGURA - 12, 18);
 }
 
 function desenhar() {
   ctx.clearRect(0, 0, LARGURA, ALTURA);
-  ctx.drawImage(fundo, 0, fundoY, LARGURA, ALTURA);
-  ctx.drawImage(fundo, 0, fundoY - ALTURA, LARGURA, ALTURA);
-  ctx.fillStyle = "#ffffff";
-  for (const e of estrelas) ctx.fillRect(e.x, e.y, 2, 2);
-  // drawImage com 9 parâmetros: (imagem, sx, sy, sLarg, sAlt, dx, dy, dLarg, dAlt)
-  // sx/sy/sLarg/sAlt = RECORTE dentro da spritesheet; dx/dy/dLarg/dAlt = onde desenhar
-  for (const a of asteroides) {
-    ctx.drawImage(imgAsteroide, a.frame * 48, 0, 48, 48, a.x, a.y, 48, 48);
-  }
-  for (const ex of explosoes) {
-    ctx.drawImage(imgExplosao, ex.frame * 64, 0, 64, 64, ex.x, ex.y, 64, 64);
-  }
-
-  // tiros (laser amarelo com brilho)
-  ctx.fillStyle = "#ffe14d";
-  ctx.shadowColor = "#ffb300";
-  ctx.shadowBlur = 8;
-  for (const t of tiros) ctx.fillRect(t.x, t.y, t.largura, t.altura);
-  ctx.shadowBlur = 0;
-
-  ctx.drawImage(
-    nave,
-    jogador.frame * 64, 0, 64, 64,                       // recorte do quadro atual
-    jogador.x, jogador.y, jogador.largura, jogador.altura // posição na tela
-  );
-
-  ctx.fillStyle = "rgba(255,255,255,0.8)";
-  ctx.font = "14px 'Trebuchet MS', Arial";
-  ctx.fillText("Setas/WASD movem  •  Espaço atira", 12, 22);
-  ctx.font = "bold 18px 'Trebuchet MS', Arial";
-  ctx.fillText(`Pontos: ${pontos}`, 12, 46);
+  desenharFundo();
+  desenharEntidades();
+  desenharJogador();
+  desenharHUD();
 }
 
+// ---------- Game loop ----------
 let ultimoTempo = performance.now();
+
 function loop(agora) {
-  const dt = Math.min((agora - ultimoTempo) / 1000, 0.05);
+  const dt = Math.min((agora - ultimoTempo) / 1000, 0.05); // em segundos, limitado
   ultimoTempo = agora;
   atualizar(dt);
   desenhar();
   requestAnimationFrame(loop);
 }
+
 requestAnimationFrame(loop);

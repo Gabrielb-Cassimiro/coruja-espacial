@@ -1,6 +1,6 @@
-# Coruja Espacial - Aula 8: Colisões
+# Coruja Espacial - Aula 9: Inimigos e dificuldade
 
-**Entrega:** Combate funcional
+**Entrega:** Sistema de desafios
 **Aluno:** Gabriel Borges dos Santos Cassimiro (ADS - UNISUAM)
 **Curso de extensão:** GameDev Web - Desenvolvimento de Jogos 2D com HTML5, CSS3 e JavaScript
 
