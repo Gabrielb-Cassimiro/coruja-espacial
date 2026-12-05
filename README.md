@@ -1,6 +1,6 @@
-# Coruja Espacial - Aula 2: Fundamentos do Canvas
+# Coruja Espacial - Aula 3: Imagens e elementos gráficos
 
-**Entrega:** Primeiro cenário
+**Entrega:** Cenário com personagem
 **Aluno:** Gabriel Borges dos Santos Cassimiro (ADS - UNISUAM)
 **Curso de extensão:** GameDev Web - Desenvolvimento de Jogos 2D com HTML5, CSS3 e JavaScript
 
