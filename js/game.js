@@ -1,7 +1,7 @@
 // ===============================================
 // Coruja Espacial - GameDev Web
-// Aula 6: Sprites e spritesheets
-// Entrega: personagem animado (recorte de quadros de uma spritesheet)
+// Aula 7: Mecânicas de jogo, trilha sonora e áudio
+// Entrega: sistema de ataque (disparos em array + sons + música)
 // ===============================================
 
 const tela = document.getElementById("tela");
@@ -15,6 +15,28 @@ const nave = new Image();
 nave.src = "assets/img/nave-sprite.png"; // 4 quadros de 64x64 lado a lado (chama do motor)
 const imgAsteroide = new Image();
 imgAsteroide.src = "assets/img/asteroide.png"; // 4 quadros de 48x48 (asteroide girando)
+
+// ---- ÁUDIO ----
+const somTiro = new Audio("assets/audio/tiro.wav");
+const musica = new Audio("assets/audio/musica.wav");
+musica.loop = true;   // repete a trilha sem parar
+musica.volume = 0.35;
+let musicaIniciada = false;
+
+// Navegadores bloqueiam som automático: a música só pode começar
+// depois de uma interação do usuário (primeira tecla pressionada).
+function iniciarMusica() {
+  if (!musicaIniciada) {
+    musica.play().catch(() => {});
+    musicaIniciada = true;
+  }
+}
+
+function tocarTiro() {
+  const s = somTiro.cloneNode(); // clone = vários tiros podem soar juntos
+  s.volume = 0.5;
+  s.play().catch(() => {});
+}
 
 let fundoY = 0;
 const estrelas = Array.from({ length: 60 }, () => ({
@@ -40,8 +62,32 @@ const jogador = {
   frame: 0,          // quadro atual (0 a 3)
   totalFrames: 4,
   tempoFrame: 0,     // tempo acumulado no quadro atual
-  duracaoFrame: 0.08 // troca de quadro a cada 80ms
+  duracaoFrame: 0.08, // troca de quadro a cada 80ms
+  recargaTiro: 0      // tempo que falta para poder atirar de novo
 };
+
+// ---- ENTIDADES: todos os tiros ativos ficam num ARRAY ----
+let tiros = [];
+const INTERVALO_TIRO = 0.22; // segundos entre um tiro e outro
+
+function atirar() {
+  if (jogador.recargaTiro > 0) return; // ainda recarregando
+  tiros.push({
+    x: jogador.x + jogador.largura / 2 - 3, // sai do centro da nave
+    y: jogador.y,
+    largura: 6,
+    altura: 16,
+    vel: 520,
+  });
+  jogador.recargaTiro = INTERVALO_TIRO;
+  tocarTiro();
+}
+
+function atualizarTiros(dt) {
+  for (const t of tiros) t.y -= t.vel * dt; // sobem
+  // remove do array os tiros que saíram da tela (gerenciamento de entidades)
+  tiros = tiros.filter((t) => t.y + t.altura > 0);
+}
 
 // Avança o quadro de uma animação de acordo com o tempo (independe do FPS)
 function animar(obj, dt, duracao, total) {
@@ -60,6 +106,7 @@ const teclas = {};
 
 document.addEventListener("keydown", (evento) => {
   teclas[evento.code] = true;
+  iniciarMusica();
   // impede a página de rolar com as setas / espaço
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(evento.code)) {
     evento.preventDefault();
@@ -106,6 +153,10 @@ function atualizar(dt) {
   }
   moverJogador(dt);
   animar(jogador, dt, jogador.duracaoFrame, jogador.totalFrames);
+
+  jogador.recargaTiro = Math.max(0, jogador.recargaTiro - dt);
+  if (teclas["Space"]) atirar();
+  atualizarTiros(dt);
 }
 
 function desenhar() {
@@ -119,6 +170,13 @@ function desenhar() {
   for (const a of asteroides) {
     ctx.drawImage(imgAsteroide, a.frame * 48, 0, 48, 48, a.x, a.y, 48, 48);
   }
+  // tiros (laser amarelo com brilho)
+  ctx.fillStyle = "#ffe14d";
+  ctx.shadowColor = "#ffb300";
+  ctx.shadowBlur = 8;
+  for (const t of tiros) ctx.fillRect(t.x, t.y, t.largura, t.altura);
+  ctx.shadowBlur = 0;
+
   ctx.drawImage(
     nave,
     jogador.frame * 64, 0, 64, 64,                       // recorte do quadro atual
@@ -127,7 +185,8 @@ function desenhar() {
 
   ctx.fillStyle = "rgba(255,255,255,0.8)";
   ctx.font = "14px 'Trebuchet MS', Arial";
-  ctx.fillText("Use as setas ou WASD para pilotar a coruja", 12, 22);
+  ctx.fillText("Setas/WASD movem  •  Espaço atira", 12, 22);
+  ctx.fillText(`Tiros na tela: ${tiros.length}`, 12, 42);
 }
 
 let ultimoTempo = performance.now();

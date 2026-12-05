@@ -1,6 +1,6 @@
-# Coruja Espacial - Aula 6: Sprites e spritesheets
+# Coruja Espacial - Aula 7: Mecânicas de jogo, trilha sonora e áudio
 
-**Entrega:** Personagem animado
+**Entrega:** Sistema de ataque
 **Aluno:** Gabriel Borges dos Santos Cassimiro (ADS - UNISUAM)
 **Curso de extensão:** GameDev Web - Desenvolvimento de Jogos 2D com HTML5, CSS3 e JavaScript
 
