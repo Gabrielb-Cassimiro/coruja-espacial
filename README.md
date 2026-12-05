@@ -1,6 +1,6 @@
-# Coruja Espacial - Aula 5: Controles do jogador
+# Coruja Espacial - Aula 6: Sprites e spritesheets
 
-**Entrega:** Personagem controlável
+**Entrega:** Personagem animado
 **Aluno:** Gabriel Borges dos Santos Cassimiro (ADS - UNISUAM)
 **Curso de extensão:** GameDev Web - Desenvolvimento de Jogos 2D com HTML5, CSS3 e JavaScript
 

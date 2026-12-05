@@ -1,7 +1,7 @@
 // ===============================================
 // Coruja Espacial - GameDev Web
-// Aula 5: Controles do jogador
-// Entrega: personagem controlável (keydown/keyup + limites da tela)
+// Aula 6: Sprites e spritesheets
+// Entrega: personagem animado (recorte de quadros de uma spritesheet)
 // ===============================================
 
 const tela = document.getElementById("tela");
@@ -12,9 +12,9 @@ const ALTURA = tela.height;
 const fundo = new Image();
 fundo.src = "assets/img/fundo.png";
 const nave = new Image();
-nave.src = "assets/img/nave.png";
+nave.src = "assets/img/nave-sprite.png"; // 4 quadros de 64x64 lado a lado (chama do motor)
 const imgAsteroide = new Image();
-imgAsteroide.src = "assets/img/asteroide.png";
+imgAsteroide.src = "assets/img/asteroide.png"; // 4 quadros de 48x48 (asteroide girando)
 
 let fundoY = 0;
 const estrelas = Array.from({ length: 60 }, () => ({
@@ -26,6 +26,8 @@ const asteroides = Array.from({ length: 5 }, () => ({
   x: Math.random() * (LARGURA - 48),
   y: Math.random() * -ALTURA,
   vel: 80 + Math.random() * 120,
+  frame: Math.floor(Math.random() * 4), // cada asteroide começa num quadro diferente
+  tempoFrame: 0,
 }));
 
 const jogador = {
@@ -34,7 +36,21 @@ const jogador = {
   largura: 64,
   altura: 64,
   velocidade: 320, // pixels por segundo
+  // ---- animação por spritesheet ----
+  frame: 0,          // quadro atual (0 a 3)
+  totalFrames: 4,
+  tempoFrame: 0,     // tempo acumulado no quadro atual
+  duracaoFrame: 0.08 // troca de quadro a cada 80ms
 };
+
+// Avança o quadro de uma animação de acordo com o tempo (independe do FPS)
+function animar(obj, dt, duracao, total) {
+  obj.tempoFrame += dt;
+  if (obj.tempoFrame >= duracao) {
+    obj.frame = (obj.frame + 1) % total;
+    obj.tempoFrame = 0;
+  }
+}
 
 // ---- CONTROLES ----
 // Guardamos quais teclas estão pressionadas AGORA.
@@ -86,8 +102,10 @@ function atualizar(dt) {
   for (const a of asteroides) {
     a.y += a.vel * dt;
     if (a.y > ALTURA) { a.y = -48; a.x = Math.random() * (LARGURA - 48); }
+    animar(a, dt, 0.12, 4);
   }
   moverJogador(dt);
+  animar(jogador, dt, jogador.duracaoFrame, jogador.totalFrames);
 }
 
 function desenhar() {
@@ -96,8 +114,16 @@ function desenhar() {
   ctx.drawImage(fundo, 0, fundoY - ALTURA, LARGURA, ALTURA);
   ctx.fillStyle = "#ffffff";
   for (const e of estrelas) ctx.fillRect(e.x, e.y, 2, 2);
-  for (const a of asteroides) ctx.drawImage(imgAsteroide, 0, 0, 48, 48, a.x, a.y, 48, 48);
-  ctx.drawImage(nave, jogador.x, jogador.y, jogador.largura, jogador.altura);
+  // drawImage com 9 parâmetros: (imagem, sx, sy, sLarg, sAlt, dx, dy, dLarg, dAlt)
+  // sx/sy/sLarg/sAlt = RECORTE dentro da spritesheet; dx/dy/dLarg/dAlt = onde desenhar
+  for (const a of asteroides) {
+    ctx.drawImage(imgAsteroide, a.frame * 48, 0, 48, 48, a.x, a.y, 48, 48);
+  }
+  ctx.drawImage(
+    nave,
+    jogador.frame * 64, 0, 64, 64,                       // recorte do quadro atual
+    jogador.x, jogador.y, jogador.largura, jogador.altura // posição na tela
+  );
 
   ctx.fillStyle = "rgba(255,255,255,0.8)";
   ctx.font = "14px 'Trebuchet MS', Arial";
